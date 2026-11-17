@@ -1,0 +1,40 @@
+# Taking ODO online
+
+Two free accounts, about 15 minutes. You do the sign-ups; Claude wires up the rest.
+
+## Part 1: The database (Supabase)
+
+1. Go to **https://supabase.com** → **Start your project** → sign up (GitHub or email).
+2. Click **New project**.
+   - Name: `odo`
+   - Database password: click **Generate a password** (you won't need it for ODO, but save it somewhere).
+   - Region: the one closest to your family.
+   - Click **Create new project** and wait ~2 minutes while it sets up.
+3. In the left sidebar, open **SQL Editor** → **New query**.
+   Open `supabase/setup.sql` from this folder, copy *everything*, paste it in, and click **Run**.
+   You should see "Success. No rows returned."
+4. In the left sidebar, open **Authentication** → **Sign In / Providers** (may be under *Configuration*).
+   Turn on **Allow anonymous sign-ins** and click **Save**.
+   *(This is what lets your family join with just a name, no passwords.)*
+5. Click **Project Settings** (gear icon) → **API Keys** / **Data API**. Copy these two and give them to Claude:
+   - **Project URL** (looks like `https://abcdefgh.supabase.co`)
+   - **Publishable key** (starts with `sb_publishable_`) *or* the legacy **anon public** key (a long `eyJ...` string)
+
+   These two are meant to be public. **Do not** share the `service_role` or `secret` key with anyone.
+
+## Part 2: The website (Netlify)
+
+1. Go to **https://app.netlify.com/drop** and sign up (free).
+2. Drag the whole `C:\odo_app` folder onto the page.
+3. Netlify gives you a web address like `https://silly-name-123.netlify.app`.
+   You can rename it under **Site configuration → Change site name** (e.g. `odo-family.netlify.app`).
+4. Open that address on your phone, start your race, then **⚙️ Settings → 📨 Send invite** to text the family.
+
+**Updating later:** when Claude changes the app, open your site in Netlify → **Deploys** → drag the folder onto the drop zone again.
+
+## Good to know
+
+- Each person's phone remembers them. If someone clears their browser data or switches phones, they re-join with the invite link as a new racer (their old totals stay under their old name).
+- iPhone: open the link in **Safari**, then Share ⬆️ → **Add to Home Screen** so it works like an app.
+- Supabase pauses free projects after **7 days with zero activity**. A family logging daily keeps it awake. If it ever pauses, log in to Supabase and click **Restore**.
+- Races run one week. When a week ends, the next one starts automatically the first time anyone opens ODO.

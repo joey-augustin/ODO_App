@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16181d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ODO">
+  <meta name="description" content="A family step and mileage race. Log your day, honk at slackers, roast the leader.">
+  <title>ODO</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="loading">
+  <div id="loader" class="loader"><div class="brand big-brand">ODO</div><div class="muted">Starting the engine…</div></div>
+
+  <!-- Welcome / invite screens (online mode) -->
+  <div id="onboard" class="onboard" hidden>
+    <div class="ob-hero">
+      <div class="brand big-brand">ODO</div>
+      <div class="ob-tag">The family step race. Log your day, honk at slackers, roast the leader.</div>
+      <div class="ob-road"><div class="road"></div><span class="ob-car">🏎️</span></div>
+    </div>
+
+    <form id="obStart" class="ob-panel" hidden>
+      <h3>Start a race</h3>
+      <label class="field">Name your race
+        <input id="obRaceName" type="text" maxlength="60" value="Family Step Showdown" required>
+      </label>
+      <div class="field">What are we counting?
+        <div class="seg" id="obModeSeg">
+          <button type="button" data-obmode="steps" class="on">🚶 Steps</button>
+          <button type="button" data-obmode="miles">🏃 Miles</button>
+        </div>
+      </div>
+      <label class="field">Your name
+        <input id="obName1" type="text" maxlength="20" placeholder="What the family calls you" required>
+      </label>
+      <div class="field">Pick your ride <div class="grid6 ob-rides" data-for="start"></div></div>
+      <button type="submit" class="primary">Start the race 🏁</button>
+      <button type="button" class="linkish" data-ob="code">Have an invite code?</button>
+    </form>
+
+    <form id="obJoin" class="ob-panel" hidden>
+      <h3 id="obJoinTitle">You're invited!</h3>
+      <p id="obJoinSub" class="muted"></p>
+      <label class="field">Your name
+        <input id="obName2" type="text" maxlength="20" placeholder="What the family calls you" required>
+      </label>
+      <div class="field">Pick your ride <div class="grid6 ob-rides" data-for="join"></div></div>
+      <button type="submit" class="primary">Join the race 🏁</button>
+      <button type="button" class="linkish" data-ob="start">Start my own race instead</button>
+    </form>
+
+    <form id="obCode" class="ob-panel" hidden>
+      <h3>Enter invite code</h3>
+      <input id="obCodeInput" class="big-input code-input" type="text" maxlength="6" placeholder="ABC123" autocapitalize="characters" autocomplete="off" required>
+      <button type="submit" class="primary">Find the race</button>
+      <button type="button" class="linkish" data-ob="start">Back</button>
+    </form>
+  </div>
+
+  <header class="top app-only">
+    <div class="top-row">
+      <div class="brand">ODO</div>
+      <div class="challenge">
+        <div id="chName" class="ch-name"></div>
+        <div id="chDays" class="muted small"></div>
+      </div>
+      <button id="roastBtn" class="icon-btn" aria-label="Roast someone">🎤</button>
+      <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙️</button>
+    </div>
+    <div class="ticker" aria-hidden="true"><div id="ticker" class="ticker-track"></div></div>
+  </header>
+
+  <main class="app-only">
+    <div id="banners"></div>
+
+    <section class="odo-card">
+      <div class="odo-label">YOUR ODOMETER · THIS WEEK</div>
+      <div id="odo" class="odo" aria-live="polite"></div>
+      <div class="odo-sub"><span id="odoUnit"></span> · <span id="odoRank"></span></div>
+    </section>
+
+    <section>
+      <h2>The Race <span class="muted small h2-hint">tap a racer</span></h2>
+      <div id="race" class="race"></div>
+    </section>
+
+    <section>
+      <h2>ODO News</h2>
+      <ul id="feed" class="feed"></ul>
+    </section>
+  </main>
+
+  <button id="logBtn" class="fab app-only">＋ Log my <span id="fabUnit">steps</span></button>
+
+  <div id="scrim" class="scrim" hidden></div>
+
+  <!-- Log -->
+  <div id="logSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="logTitle" hidden>
+    <form id="logForm">
+      <h3 id="logTitle">Log your steps</h3>
+      <div class="seg" id="daySeg">
+        <button type="button" data-day="0" class="on">Today</button>
+        <button type="button" data-day="1">Yesterday</button>
+      </div>
+      <p class="muted small">Check your phone's health app and punch in the day's total.</p>
+      <input id="logInput" class="big-input" type="number" inputmode="decimal" min="0" step="any" placeholder="0" required>
+      <div id="logUnit" class="muted center"></div>
+      <button type="submit" class="primary">Floor it 🏁</button>
+      <button type="button" class="ghost" data-close>Cancel</button>
+    </form>
+  </div>
+
+  <!-- Player card -->
+  <div id="playerSheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
+
+  <!-- Roast -->
+  <div id="roastSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="roastTitle" hidden>
+    <form id="roastForm">
+      <h3 id="roastTitle">🎤 Roast someone</h3>
+      <label class="field">Target
+        <select id="roastTo"></select>
+      </label>
+      <label class="field">Your roast
+        <textarea id="roastText" maxlength="140" rows="3" placeholder="Say something loving. Or don't." required></textarea>
+      </label>
+      <div class="field">Need inspiration? <span class="muted small">Tap to use</span>
+        <div id="roastIdeas" class="ideas"></div>
+        <button type="button" id="moreIdeas" class="ghost slim">🎲 More ideas</button>
+      </div>
+      <button type="submit" class="primary">Send roast 🔥</button>
+      <button type="button" class="ghost" data-close>Cancel</button>
+    </form>
+  </div>
+
+  <!-- Garage (customize ride) -->
+  <div id="garageSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="garageTitle" hidden>
+    <h3 id="garageTitle">🔧 Your Garage</h3>
+    <div id="garagePreview" class="preview"></div>
+    <label class="field">Your name
+      <input id="nameInput" type="text" maxlength="20" required>
+    </label>
+    <label class="field">Nickname
+      <input id="nickInput" type="text" maxlength="28" placeholder="e.g. The Scooter Menace">
+    </label>
+    <label class="field">License plate
+      <input id="plateInput" class="plate-input" type="text" maxlength="7" placeholder="ODO 1" autocapitalize="characters">
+    </label>
+    <div class="field">Ride <div id="vehiclePicker" class="grid6"></div></div>
+    <div class="field">Paint job <div id="paintPicker" class="grid6"></div></div>
+    <div class="field">Roof topper <div id="topperPicker" class="grid6"></div></div>
+    <div class="field">Exhaust trail <div id="trailPicker" class="grid6"></div></div>
+    <div class="field">Horn
+      <div class="row">
+        <select id="hornSelect"></select>
+        <button type="button" id="testHorn" class="ghost slim">📯 Test</button>
+      </div>
+    </div>
+    <button type="button" class="primary" data-close>Done</button>
+  </div>
+
+  <!-- Settings -->
+  <div id="settingsSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+    <h3 id="setTitle">Settings</h3>
+
+    <div class="group online-only invite-group">
+      <div class="group-title">📨 Invite the family</div>
+      <p class="muted small">Send this link. They tap it, type their name, pick a ride, and they're in the race.</p>
+      <div class="invite-code">Code: <b id="inviteCode"></b></div>
+      <div class="row">
+        <button type="button" id="shareInvite" class="primary slim">📨 Send invite</button>
+        <button type="button" id="copyInvite" class="ghost slim">📋 Copy link</button>
+      </div>
+    </div>
+
+    <button type="button" id="openGarage" class="primary">🔧 Customize my ride</button>
+
+    <div class="group">
+      <div class="group-title">🌙 End-of-day reminder</div>
+      <label class="switch-row">
+        <span>Remind me if I haven't logged</span>
+        <input id="remindOn" type="checkbox">
+      </label>
+      <label class="switch-row">
+        <span>Reminder time</span>
+        <input id="remindAt" type="time" value="20:00">
+      </label>
+      <div class="row">
+        <button type="button" id="allowAlerts" class="ghost slim">🔔 Allow phone alerts</button>
+        <button type="button" id="calReminder" class="ghost slim">📅 Add to calendar</button>
+      </div>
+      <p class="muted small" id="remindNote"></p>
+    </div>
+
+    <div class="group">
+      <div class="group-title">✨ Animations</div>
+      <select id="motionSelect">
+        <option value="auto">Follow my device setting</option>
+        <option value="full">Full speed (moving road, flames, ticker)</option>
+        <option value="calm">Calm (no motion)</option>
+      </select>
+      <p class="muted small" id="motionNote"></p>
+    </div>
+
+    <div class="group">
+      <div class="group-title">📖 Roast book</div>
+      <p class="muted small">Write your own news headlines. ODO mixes them into the feed when they fit.
+        Use <code>{name}</code>, <code>{amount}</code>, <code>{days}</code>.</p>
+      <ul id="lineList" class="line-list"></ul>
+      <form id="lineForm" class="col">
+        <select id="lineKind">
+          <option value="small">📉 For a slacker day</option>
+          <option value="big">🔥 For a huge day</option>
+          <option value="parked">🕸️ For someone who hasn't logged in days</option>
+        </select>
+        <textarea id="lineText" rows="2" maxlength="140" placeholder="{name} logged {amount}. The couch filed a missing person report." required></textarea>
+        <button type="submit" class="primary slim">Add to roast book</button>
+      </form>
+    </div>
+
+    <div class="group online-only">
+      <div class="group-title">👥 Racers</div>
+      <ul id="racerList" class="line-list"></ul>
+    </div>
+
+    <div class="group local-only">
+      <div class="group-title">👥 Racers (demo)</div>
+      <label class="field">Who are you?
+        <select id="meSelect"></select>
+      </label>
+      <form id="addForm" class="row">
+        <input id="addName" type="text" maxlength="20" placeholder="Add someone (e.g. Aunt Sue)" required>
+        <button type="submit" class="primary slim">Add</button>
+      </form>
+    </div>
+
+    <div class="group local-only">
+      <div class="group-title">🧪 Demo data</div>
+      <div class="row">
+        <button type="button" class="ghost slim" data-reset="steps">🚶 Walkers</button>
+        <button type="button" class="ghost slim" data-reset="miles">🏃 Runners</button>
+      </div>
+      <p class="muted small">Demo mode: a pretend family, saved on this device only.</p>
+    </div>
+    <button type="button" class="ghost" data-close>Done</button>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
