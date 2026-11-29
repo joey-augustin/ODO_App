@@ -38,8 +38,8 @@ ODO's code lives on GitHub (`joey-augustin/ODO_App`), so Netlify can publish str
 
 ## Good to know
 
-- Each person's phone remembers them. If someone clears their browser data or switches phones, they re-join with the invite link as a new racer (their old totals stay under their old name).
-- iPhone: open the link in **Safari**, then Share ⬆️ → **Add to Home Screen** so it works like an app.
+- Each person's phone remembers them. If someone clears their browser data or switches phones, they use their **rejoin code** (⚙️ Settings → Rejoin code) to bring their racer back.
+- iPhone: ODO asks new people to **Add to Home Screen** first, because the home-screen app keeps its own memory separate from Safari.
 - Supabase pauses free projects after **7 days with zero activity**. A family logging daily keeps it awake. If it ever pauses, log in to Supabase and click **Restore**.
 - Races run one week. When a week ends, the next one starts automatically the first time anyone opens ODO.
 
