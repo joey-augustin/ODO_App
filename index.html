@@ -74,6 +74,15 @@
           <button type="button" data-obmode="miles">🏃 Miles</button>
         </div>
       </div>
+      <div class="field">When does day 1 start?
+        <div class="seg" id="obStartSeg">
+          <button type="button" data-obstart="0">Today</button>
+          <button type="button" data-obstart="1" class="on">Tomorrow</button>
+          <button type="button" data-obstart="mon">Next Mon</button>
+        </div>
+        <input id="obStartDate" type="date" aria-label="Start date">
+        <span class="muted small">Gives everyone time to join before steps start counting.</span>
+      </div>
       <label class="field">Your name
         <input id="obName1" type="text" maxlength="20" placeholder="What the family calls you" required>
       </label>
@@ -148,11 +157,8 @@
   <div id="logSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="logTitle" hidden>
     <form id="logForm">
       <h3 id="logTitle">Log your steps</h3>
-      <div class="seg" id="daySeg">
-        <button type="button" data-day="0" class="on">Today</button>
-        <button type="button" data-day="1">Yesterday</button>
-      </div>
-      <p class="muted small">Check your phone's health app and punch in the day's total.</p>
+      <div class="seg day-seg" id="daySeg"></div>
+      <p class="muted small" id="logHint">Check your phone's health app and punch in the day's total.</p>
       <input id="logInput" class="big-input" type="number" inputmode="decimal" min="0" step="any" placeholder="0" required>
       <div id="logUnit" class="muted center"></div>
       <button type="submit" class="primary">Floor it 🏁</button>
@@ -223,6 +229,15 @@
     </div>
 
     <button type="button" id="openGarage" class="primary">🔧 Customize my ride</button>
+
+    <div class="group" id="startGroup" hidden>
+      <div class="group-title">🏁 Race start</div>
+      <p class="muted small">The race hasn't started yet. You can move day 1 until it does.</p>
+      <div class="row">
+        <input id="startDateInput" type="date" aria-label="Start date">
+        <button type="button" id="saveStart" class="primary slim">Save</button>
+      </div>
+    </div>
 
     <div class="group online-only">
       <div class="group-title">📲 Step sync</div>

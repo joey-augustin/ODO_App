@@ -196,6 +196,11 @@
   const nameOf = (id) => (id === S.me ? 'You' : (player(id)?.name ?? 'Someone'));
   const objName = (id) => (id === S.me ? 'you' : nameOf(id));
   const inChallenge = (l) => l.date >= S.challenge.start && l.date <= S.challenge.end;
+  // Warm-up lobby: the race exists but day 1 hasn't arrived. People can join and honk; steps don't count yet.
+  const isLobby = () => today() < S.challenge.start;
+  const daysUntilStart = () => diffDays(today(), S.challenge.start);
+  const dayName = (d) => new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'long' });
+  const startPhrase = () => (daysUntilStart() === 1 ? 'tomorrow' : daysUntilStart() < 7 ? dayName(S.challenge.start) : shortDate(S.challenge.start));
   const logsOf = (pid) => S.logs.filter((l) => l.playerId === pid && inChallenge(l));
   const amountOn = (pid, date) => S.logs.find((l) => l.playerId === pid && l.date === date)?.amount || 0;
   const loggedToday = (pid) => S.logs.some((l) => l.playerId === pid && l.date === today());
@@ -216,6 +221,14 @@
     const dates = S.logs.filter((l) => l.playerId === pid).map((l) => l.date).sort();
     if (!dates.length) return Infinity;
     return diffDays(dates[dates.length - 1], today());
+  }
+  // Days without logging, but never counting days before the race started or before they joined.
+  function idleDays(p) {
+    const since = daysSinceLog(p.id);
+    if (since !== Infinity) return since;
+    const joined = p.joined_at ? ymd(new Date(p.joined_at)) : S.challenge.start;
+    const from = joined > S.challenge.start ? joined : S.challenge.start;
+    return diffDays(from, today()) >= 2 ? Infinity : 0;
   }
   function streak(pid) {
     const dates = new Set(S.logs.filter((l) => l.playerId === pid).map((l) => l.date));
@@ -261,8 +274,17 @@
   }
   function feedItems() {
     const items = [];
+    if (isLobby()) {
+      // Warm-up: the starting grid fills up.
+      for (const p of S.players) {
+        const ts = p.joined_at ? Date.parse(p.joined_at) : 0;
+        items.push({ ts, html: `🏁 <b>${esc(p.name)}</b> pulled onto the starting grid in a ${esc(p.vehicle)}.` });
+      }
+      items.push({ pinned: true, ts: Infinity, html: `⏳ The race starts <b>${esc(startPhrase())}</b>. Steps count from day 1. Honking counts now.` });
+    }
     for (const p of S.players) {
-      const since = daysSinceLog(p.id);
+      if (isLobby()) break;
+      const since = idleDays(p);
       if (since >= 2) {
         items.push({
           pinned: true, ts: Infinity,
@@ -313,11 +335,17 @@
 
   function renderHeader() {
     $('#chName').textContent = S.challenge.name;
+    $('#logBtn').classList.toggle('lobby', isLobby());
+    $('#logBtn').innerHTML = isLobby() ? `🏁 Race starts ${esc(startPhrase())}` : `＋ Log my <span id="fabUnit">${unit()}</span>`;
+    if (isLobby()) {
+      const n = daysUntilStart();
+      $('#chDays').textContent = `🏁 Warm-up · starts ${shortDate(S.challenge.start)} · ${n === 1 ? 'tomorrow' : `in ${n} days`}`;
+      return;
+    }
     const total = diffDays(S.challenge.start, S.challenge.end) + 1;
     const day = Math.min(total, Math.max(1, diffDays(S.challenge.start, today()) + 1));
     const left = total - day;
     $('#chDays').textContent = `Week of ${shortDate(S.challenge.start)} · Day ${day} of ${total} · ${left === 0 ? 'final day!' : `${left} day${left === 1 ? '' : 's'} left`}`;
-    $('#fabUnit').textContent = unit();
   }
 
   function renderTicker(items) {
@@ -346,12 +374,13 @@
     const st = standings();
     const rank = st.findIndex((p) => p.id === S.me) + 1;
     $('#odoUnit').textContent = isMiles() ? 'miles (red = tenths)' : 'steps';
-    $('#odoRank').textContent = `${ordinal(rank)} of ${st.length}`;
+    $('#odoRank').textContent = isLobby() ? 'warming up 🏁' : `${ordinal(rank)} of ${st.length}`;
   }
 
   const lastPct = {};
   function raceOpts(p, i, st) {
-    const since = daysSinceLog(p.id);
+    const since = idleDays(p);
+    if (isLobby()) return { leader: false, lemon: false, parked: false, tarp: false, since }; // everyone idles on the grid
     return {
       leader: i === 0 && p.total > 0,
       lemon: st.length >= 3 && i === st.length - 1,
@@ -365,10 +394,11 @@
     const max = Math.max(...st.map((p) => p.total), 1);
     const td = today();
     const maxToday = Math.max(...st.map((p) => amountOn(p.id, td)), 1);
+    const lobby = isLobby();
     const html = st.map((p, i) => {
       const o = raceOpts(p, i, st);
-      const pct = 7 + (p.total / max) * 79;
-      const spd = (0.95 - 0.65 * (amountOn(p.id, td) / maxToday)).toFixed(2); // faster road = more logged today
+      const pct = lobby ? 7 : 7 + (p.total / max) * 79;
+      const spd = lobby ? '1.60' : (0.95 - 0.65 * (amountOn(p.id, td) / maxToday)).toFixed(2); // faster road = more logged today
       const isMe = p.id === S.me;
       const parkedLabel = o.tarp ? `🕸️ tarp · ${o.since === Infinity ? 'never logged' : `${o.since}d`}` : '💤 parked';
       const tags = [
@@ -377,11 +407,11 @@
         o.lemon ? '<span class="tag lemon">🍋 LEMON</span>' : '',
         o.parked ? `<span class="tag parked">${parkedLabel}</span>` : '',
       ].join('');
-      return `<div class="lane-wrap${isMe ? ' me' : ''}${o.leader ? ' leader' : ''}${o.parked ? ' parked' : ''}" data-id="${esc(p.id)}" data-pct="${pct}" role="button" tabindex="0" aria-label="${esc(p.name)} details">
+      return `<div class="lane-wrap${isMe ? ' me' : ''}${o.leader ? ' leader' : ''}${o.parked ? ' parked' : ''}${lobby ? ' grid' : ''}" data-id="${esc(p.id)}" data-pct="${pct}" role="button" tabindex="0" aria-label="${esc(p.name)} details">
         <div class="lane-head">
           <span class="rank">${i + 1}</span>
           <span class="who"><span class="pname">${esc(p.name)}</span>${tags}${p.nick ? `<span class="nick">“${esc(p.nick)}”</span>` : ''}</span>
-          <span class="ptotal">${fmtNum(p.total)}${fullySynced(p.id) ? SYNC_MARK : ''}</span>
+          <span class="ptotal">${lobby ? '<span class="muted small">on the grid</span>' : fmtNum(p.total) + (fullySynced(p.id) ? SYNC_MARK : '')}</span>
           ${isMe ? '' : `<button class="honk" data-honk="${esc(p.id)}" aria-label="Honk at ${esc(p.name)}">📯</button>`}
         </div>
         ${laneHtml(p, o, lastPct[p.id] ?? 3, spd)}
@@ -424,7 +454,7 @@
       if (isIOS) out.push('<div class="banner tip"><span class="big">📲</span><span><b>Put ODO on your home screen</b><br>Tap the Share button ⬆️, then “Add to Home Screen”.</span><button data-banner="a2hs">Got it</button></div>');
       else if (installPrompt) out.push('<div class="banner tip"><span class="big">📲</span><span><b>Install ODO</b><br>Get it on your home screen like a real app.</span><button data-banner="install">Install</button></div>');
     }
-    if (settings.remind && remindTimePassed() && !loggedToday(S.me)) {
+    if (settings.remind && !isLobby() && remindTimePassed() && !loggedToday(S.me)) {
       out.push(`<div class="banner night"><span class="big">🌙</span><span><b>It's past ${esc(fmtTime(settings.remindAt))}.</b><br>Your ${esc(me()?.vehicle || '🚗')} is still parked. Log today's ${unit()}!</span><button data-banner="log">Log now</button></div>`);
     }
     const honks = S.honks.filter((h) => h.to === S.me && !isSeen(h));
@@ -567,7 +597,7 @@
   async function refresh() {
     const gid = GID;
     const [g, chRaw, mems, logs, events, lines] = await Promise.all([
-      sb.from('groups').select('id,name,mode,invite_code').eq('id', gid).single().then(must),
+      sb.from('groups').select('id,name,mode,invite_code,created_by').eq('id', gid).single().then(must),
       sb.rpc('ensure_challenge', { p_group: gid, p_today: today() }).then(must),
       sb.from('members').select('*').eq('group_id', gid).order('joined_at').then(must),
       sb.from('logs').select('id,member_id,date,amount,updated_at,source').eq('group_id', gid).gte('date', ymd(daysAgo(60))).then(must),
@@ -579,7 +609,7 @@
     if (!mine) throw new Error('You are not in this race anymore.');
     const ts = (s) => Date.parse(s);
     S = {
-      challenge: { name: g.name, mode: g.mode, start: ch.start_date, end: ch.end_date, invite: g.invite_code },
+      challenge: { name: g.name, mode: g.mode, start: ch.start_date, end: ch.end_date, invite: g.invite_code, owner: g.created_by === UID },
       me: mine.id,
       players: mems.map((m) => ({ ...PROFILE_DEFAULTS, ...m, id: m.id })),
       logs: logs.map((l) => ({ id: l.id, playerId: l.member_id, date: l.date, amount: Number(l.amount), ts: ts(l.updated_at), synced: l.source === 'sync' })),
@@ -673,9 +703,24 @@
         : `${unit()} · currently ${fmtNum(existing.amount)} (this replaces it)`;
     $('#logInput').value = existing ? existing.amount : '';
     $('#logInput').step = isMiles() ? '0.1' : '1';
-    document.querySelectorAll('#daySeg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.day) === logDay));
+    // One chip per day of this race so far (newest first), so late joiners can fill in missed days.
+    const maxBack = Math.max(0, Math.min(6, diffDays(S.challenge.start, today())));
+    $('#daySeg').innerHTML = Array.from({ length: maxBack + 1 }, (_, n) => {
+      const d = ymd(daysAgo(n));
+      const dt = new Date(d + 'T12:00');
+      const label = n === 0 ? 'Today' : n === 1 ? 'Yest.' : `${dt.toLocaleDateString([], { weekday: 'short' })} ${dt.getDate()}`;
+      const has = S.logs.some((l) => l.playerId === S.me && l.date === d);
+      return `<button type="button" data-day="${n}" class="${n === logDay ? 'on' : ''}${has ? ' has' : ''}">${label}</button>`;
+    }).join('');
+    $('#daySeg').hidden = maxBack === 0;
+    $('#logHint').textContent = maxBack > 0
+      ? 'Missed a day? Pick it above and copy the total from your phone\'s health app.'
+      : 'Check your phone\'s health app and punch in the day\'s total.';
   }
-  function openLog() { logDay = 0; syncLogSheet(); openSheet('#logSheet'); setTimeout(() => $('#logInput').focus(), 120); }
+  function openLog() {
+    if (isLobby()) { toast(`🏁 The race starts ${startPhrase()}. Steps count from day 1!`); return; }
+    logDay = 0; syncLogSheet(); openSheet('#logSheet'); setTimeout(() => $('#logInput').focus(), 120);
+  }
 
   function openPlayer(pid) {
     const st = standings();
@@ -751,6 +796,10 @@
     if (ONLINE) {
       $('#inviteCode').textContent = S.challenge.invite || '';
       $('#rejoinCode').textContent = fmtRejoin(SECRETS?.rejoin_code);
+      $('#startGroup').hidden = !(S.challenge.owner && isLobby());
+      $('#startDateInput').min = today();
+      $('#startDateInput').max = addDays(today(), 14);
+      if (document.activeElement !== $('#startDateInput')) $('#startDateInput').value = S.challenge.start;
       $('#syncStatus').innerHTML = isMiles()
         ? 'Automatic sync works in step races for now. In a miles race, log your runs by hand.'
         : SECRETS?.last_sync_at
@@ -855,7 +904,7 @@
 
   // ---------- reminders ----------
   function checkReminder() {
-    if (!S || !settings.remind || loggedToday(S.me) || !remindTimePassed()) return;
+    if (!S || !settings.remind || isLobby() || loggedToday(S.me) || !remindTimePassed()) return;
     if (settings.lastRemind !== today()) {
       settings.lastRemind = today();
       saveSettings();
@@ -894,11 +943,20 @@
   let obVehicle = '🏎️';
   let obMode = 'steps';
   let obCode = '';
+  // Start-day picker on "Start a race": quick buttons fill the date box; the date box can be anything up to 2 weeks out.
+  function nextMonday() { const d = daysAgo(0); d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7)); return ymd(d); }
+  function setObStart(v) {
+    const val = v === 'mon' ? nextMonday() : ymd(daysAgo(-Number(v)));
+    const box = $('#obStartDate');
+    box.min = today(); box.max = addDays(today(), 14); box.value = val;
+    document.querySelectorAll('[data-obstart]').forEach((b) => b.classList.toggle('on', b.dataset.obstart === String(v)));
+  }
   function showOnboard(panel) {
     document.body.classList.remove('loading');
     document.body.classList.add('onboarding');
     $('#onboard').hidden = false;
     $('#setup').hidden = true;
+    if (panel === 'obStart' && !$('#obStartDate').value) setObStart(1);
     ['obWelcome', 'obHome', 'obRejoin', 'obStart', 'obJoin', 'obCode'].forEach((id) => { $('#' + id).hidden = id !== panel; });
     window.scrollTo(0, 0);
     document.querySelectorAll('.ob-rides').forEach((g) => {
@@ -1073,6 +1131,7 @@
       $('.ob-car').textContent = obVehicle;
       return;
     }
+    if (d.obstart) return setObStart(d.obstart);
     if (d.obmode) {
       obMode = d.obmode;
       document.querySelectorAll('[data-obmode]').forEach((b) => b.classList.toggle('on', b.dataset.obmode === obMode));
@@ -1088,6 +1147,13 @@
         if (ONLINE) loadSecrets().then(() => { if (!$('#settingsSheet').hidden) renderSettings(); });
         return;
       case 'syncHelp': return openSetup(['sync']);
+      case 'saveStart': {
+        const v = $('#startDateInput').value;
+        if (!v) return;
+        const ok = await persist(() => sb.rpc('set_start_date', { p_group: GID, p_today: today(), p_start: v }).then(must));
+        if (ok) { closeSheets(); toast(`🏁 Day 1 is now ${shortDate(v)}`); }
+        return;
+      }
       case 'showTour': return openSetup(TOUR);
       case 'copyHomeCode': return copyText(pendingJoin, '📋 Invite code copied', 'Copy your invite code:');
       case 'skipHome': return pendingJoin ? showJoin(pendingJoin) : showOnboard('obWelcome');
@@ -1195,9 +1261,12 @@
         p_member_name: $('#obName1').value.trim().slice(0, 20),
         p_vehicle: obVehicle,
         p_today: today(),
+        p_start: $('#obStartDate').value || today(),
       }));
       await enterGroup(gid);
-      openSetup(firstRunSteps(), '🏁 Race started! Now invite the family from ⚙️ Settings.');
+      openSetup(firstRunSteps(), isLobby()
+        ? `🏁 Race created! Day 1 is ${shortDate(S.challenge.start)}. Invite the family from ⚙️ Settings.`
+        : '🏁 Race started! Now invite the family from ⚙️ Settings.');
     } catch (err) { toast(`⚠️ ${friendlyError(err)}`); } finally { if (btn) btn.disabled = false; }
   });
   $('#obJoin').addEventListener('submit', async (e) => {
@@ -1230,6 +1299,7 @@
     const code = $('#obCodeInput').value.trim().toUpperCase();
     if (code) showJoin(code);
   });
+  $('#obStartDate').addEventListener('change', () => document.querySelectorAll('[data-obstart]').forEach((b) => b.classList.remove('on')));
   $('#obCodeInput').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 
   // ================= boot =================

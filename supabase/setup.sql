@@ -347,3 +347,55 @@ revoke all on function public.rejoin(text) from public, anon;
 grant execute on function public.my_secrets(uuid) to authenticated;
 grant execute on function public.sync_steps(text, numeric, date) to anon, authenticated;
 grant execute on function public.rejoin(text) to authenticated;
+
+-- =====================================================================
+-- Start dates: the race creator picks day 1 (warm-up lobby until then)
+-- =====================================================================
+
+-- Start a race on a chosen day (today up to 14 days out). Returns the group id.
+create or replace function public.create_group(p_name text, p_mode text, p_member_name text, p_vehicle text, p_today date, p_start date)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare gid uuid; code text; s date;
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if (select count(*) from groups where created_by = auth.uid()) >= 10 then
+    raise exception 'You have started too many races';
+  end if;
+  if p_today is null or p_today not between current_date - 1 and current_date + 1 then p_today := current_date; end if;
+  s := coalesce(p_start, p_today);
+  if s < p_today then s := p_today; end if;
+  if s > p_today + 14 then s := p_today + 14; end if;
+  loop
+    code := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+    exit when not exists (select 1 from groups where invite_code = code);
+  end loop;
+  insert into groups (name, mode, invite_code, created_by)
+    values (trim(p_name), coalesce(nullif(p_mode, ''), 'steps'), code, auth.uid())
+    returning id into gid;
+  insert into members (group_id, user_id, name, vehicle)
+    values (gid, auth.uid(), trim(p_member_name), coalesce(nullif(p_vehicle, ''), '🚗'));
+  insert into challenges (group_id, start_date, end_date) values (gid, s, s + 6);
+  return gid;
+end $$;
+
+-- The creator can move day 1 while the race hasn't started yet.
+create or replace function public.set_start_date(p_group uuid, p_today date, p_start date)
+returns void language plpgsql security definer set search_path = public as $$
+declare c public.challenges;
+begin
+  if not exists (select 1 from groups where id = p_group and created_by = auth.uid()) then
+    raise exception 'Only the person who started the race can change its start date.';
+  end if;
+  if p_today is null or p_today not between current_date - 1 and current_date + 1 then p_today := current_date; end if;
+  if p_start is null or p_start < p_today or p_start > p_today + 14 then
+    raise exception 'Pick a start date between today and two weeks from now.';
+  end if;
+  select * into c from challenges where group_id = p_group order by start_date desc limit 1;
+  if c.id is null or c.start_date <= p_today then raise exception 'This race has already started.'; end if;
+  update challenges set start_date = p_start, end_date = p_start + 6 where id = c.id;
+end $$;
+
+revoke all on function public.create_group(text, text, text, text, date, date) from public, anon;
+revoke all on function public.set_start_date(uuid, date, date) from public, anon;
+grant execute on function public.create_group(text, text, text, text, date, date) to authenticated;
+grant execute on function public.set_start_date(uuid, date, date) to authenticated;

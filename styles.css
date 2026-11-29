@@ -428,3 +428,13 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
 .rejoin-input { font-size: 26px; letter-spacing: 3px; }
 .chk { color: #1a9b4b; font-weight: 800; }
 .sync-ok { background: #dff5e6; color: #135c2c; border-radius: 12px; padding: 10px 12px; font-weight: 600; text-align: center; }
+
+/* ---------- Warm-up lobby + day picker ---------- */
+.lane-wrap.grid .road, .lane-wrap.grid .scenery { animation-play-state: paused; }
+.fab.lobby { background: #16181d; color: var(--yellow); }
+.day-seg { flex-wrap: wrap; gap: 2px; }
+.day-seg[hidden] { display: none; }
+.day-seg button { flex: 1 0 auto; padding: 9px 6px; font-size: 13px; position: relative; }
+.day-seg button.has::after { content: ''; position: absolute; top: 4px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: #1a9b4b; }
+#obStartDate, #startDateInput { font: inherit; font-weight: 400; font-size: 16px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; }
+.group[hidden] { display: none; }
