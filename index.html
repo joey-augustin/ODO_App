@@ -29,6 +29,40 @@
       <div class="ob-road"><div class="road"></div><span class="ob-car">🏎️</span></div>
     </div>
 
+    <div id="obWelcome" class="ob-panel" hidden>
+      <h3>Welcome to ODO</h3>
+      <p class="muted">Got a link or code from family? Join their race. Otherwise, start your own and invite them.</p>
+      <button type="button" class="primary" data-ob="code">🎟️ I have an invite code</button>
+      <button type="button" class="ghost" data-ob="start">🏁 Start a new race</button>
+      <button type="button" class="linkish" data-ob="rejoin">Already racing on another phone? Use your rejoin code</button>
+    </div>
+
+    <!-- iPhone only: home-screen apps keep their own memory, so get ODO there before joining -->
+    <div id="obHome" class="ob-panel" hidden>
+      <h3>First, put ODO on your home screen</h3>
+      <p class="muted">On iPhone, ODO only remembers you when you open it from your home screen. It takes 10 seconds.</p>
+      <ol class="steps">
+        <li>Tap the <b>Share</b> button ⬆️ in Safari. <span class="muted">(On newer iPhones, tap <b>•••</b> first.)</span></li>
+        <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        <li>Close Safari and open <b>ODO</b> from your home screen.</li>
+      </ol>
+      <div id="obHomeCode" class="code-box" hidden>
+        <span class="muted small">Your invite code</span>
+        <b id="obHomeCodeVal"></b>
+        <button type="button" class="ghost slim" id="copyHomeCode">📋 Copy code</button>
+        <span class="muted small">When ODO opens from your home screen, tap “I have an invite code” and paste it.</span>
+      </div>
+      <button type="button" class="linkish" id="skipHome">Skip, keep using Safari</button>
+    </div>
+
+    <form id="obRejoin" class="ob-panel" hidden>
+      <h3>Rejoin your race</h3>
+      <p class="muted">Enter the rejoin code from ⚙️ Settings on your old phone or browser. Your racer and all your steps come right back.</p>
+      <input id="obRejoinInput" class="big-input code-input rejoin-input" type="text" maxlength="11" placeholder="XXXXX-XXXXX" autocapitalize="characters" autocomplete="off" required>
+      <button type="submit" class="primary">Bring me back 🔑</button>
+      <button type="button" class="linkish" data-ob="welcome">Back</button>
+    </form>
+
     <form id="obStart" class="ob-panel" hidden>
       <h3>Start a race</h3>
       <label class="field">Name your race
@@ -63,8 +97,14 @@
       <h3>Enter invite code</h3>
       <input id="obCodeInput" class="big-input code-input" type="text" maxlength="6" placeholder="ABC123" autocapitalize="characters" autocomplete="off" required>
       <button type="submit" class="primary">Find the race</button>
-      <button type="button" class="linkish" data-ob="start">Back</button>
+      <button type="button" class="linkish" data-ob="welcome">Back</button>
     </form>
+  </div>
+
+  <!-- First-run setup + quick tour (also reachable from Settings) -->
+  <div id="setup" class="onboard" hidden>
+    <div class="ob-hero"><div class="brand big-brand">ODO</div></div>
+    <div id="setupPanel" class="ob-panel"></div>
   </div>
 
   <header class="top app-only">
@@ -184,6 +224,22 @@
 
     <button type="button" id="openGarage" class="primary">🔧 Customize my ride</button>
 
+    <div class="group online-only">
+      <div class="group-title">📲 Step sync</div>
+      <p class="muted small" id="syncStatus"></p>
+      <div class="row">
+        <button type="button" class="ghost slim" data-setup="copysync">📋 Copy sync code</button>
+        <button type="button" class="ghost slim" id="syncHelp">How to set it up</button>
+      </div>
+    </div>
+
+    <div class="group online-only">
+      <div class="group-title">🔑 Rejoin code</div>
+      <p class="muted small">Brings your racer back on a new phone or browser. Keep it somewhere safe and don't share it.</p>
+      <div class="invite-code">Code: <b id="rejoinCode">…</b></div>
+      <button type="button" class="ghost slim" data-setup="copyrejoin">📋 Copy rejoin code</button>
+    </div>
+
     <div class="group">
       <div class="group-title">🌙 End-of-day reminder</div>
       <label class="switch-row">
@@ -251,6 +307,7 @@
       </div>
       <p class="muted small">Demo mode: a pretend family, saved on this device only.</p>
     </div>
+    <button type="button" class="ghost" id="showTour">🎓 Show the intro again</button>
     <button type="button" class="ghost" data-close>Done</button>
   </div>
 

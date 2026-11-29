@@ -411,3 +411,20 @@ body:not(.online) .online-only { display: none !important; }
 
 /* "calm" = reduced motion (set from Settings, or following the device setting) */
 html.calm *, html.calm *::before, html.calm *::after { animation: none !important; transition: none !important; }
+
+/* ---------- First-run setup, tour, step sync ---------- */
+.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; line-height: 1.45; }
+.steps .slim, .btnlink { display: block; width: 100%; margin-top: 8px; text-align: center; text-decoration: none; }
+.setup-emoji { font-size: 48px; line-height: 1; text-align: center; }
+#setupPanel h3 { text-align: center; }
+#setupPanel > p { text-align: center; }
+.dots { display: flex; justify-content: center; gap: 6px; }
+.dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.dots span.on { background: var(--accent); }
+.setup-nav { display: flex; justify-content: space-between; margin-top: -6px; }
+.code-box { display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: center; background: var(--bg); border-radius: 14px; padding: 14px; }
+.code-box[hidden] { display: none; }
+.code-box b { font-family: Bungee, monospace; font-size: 26px; letter-spacing: 3px; }
+.rejoin-input { font-size: 26px; letter-spacing: 3px; }
+.chk { color: #1a9b4b; font-weight: 800; }
+.sync-ok { background: #dff5e6; color: #135c2c; border-radius: 12px; padding: 10px 12px; font-weight: 600; text-align: center; }

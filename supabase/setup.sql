@@ -237,3 +237,113 @@ begin
     end;
   end loop;
 end $$;
+
+-- =====================================================================
+-- Step sync (iPhone Shortcut) + rejoin codes
+-- =====================================================================
+
+-- Only the sync function can mark a day as synced; anything else is saved as typed-in.
+create or replace function public.logs_force_source()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if coalesce(current_setting('odo.syncing', true), '') <> 'on' then new.source := 'manual'; end if;
+  return new;
+end $$;
+
+-- Table changes are wrapped in a one-time helper because Supabase's SQL editor
+-- can't check some of these statements written out directly. Safe to run more than once.
+create or replace function public.odo_upgrade_sync()
+returns void language plpgsql set search_path = public as $$
+begin
+  -- Where each day's number came from: typed in by hand, or synced from the phone's Health app.
+  alter table public.logs add column if not exists source text not null default 'manual';
+  if not exists (select 1 from pg_constraint where conname = 'logs_source_check') then
+    alter table public.logs add constraint logs_source_check check (source in ('manual', 'sync'));
+  end if;
+  drop trigger if exists logs_force_source on public.logs;
+  create trigger logs_force_source before insert or update on public.logs
+    for each row execute function public.logs_force_source();
+end $$;
+select public.odo_upgrade_sync();
+drop function public.odo_upgrade_sync();
+
+-- Private per-racer codes. No one can read this table directly; only the functions below use it.
+create table if not exists public.member_secrets (
+  member_id uuid primary key references public.members(id) on delete cascade,
+  sync_token text not null unique,
+  rejoin_code text not null unique,
+  last_sync_at timestamptz
+);
+alter table public.member_secrets enable row level security;
+revoke all on public.member_secrets from anon, authenticated;
+
+-- My sync code + rejoin code for a race (created the first time they're asked for).
+create or replace function public.my_secrets(p_group uuid)
+returns table (sync_token text, rejoin_code text, last_sync_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+declare mid uuid;
+begin
+  mid := public.my_member(p_group);
+  if mid is null then raise exception 'Not a member of this race'; end if;
+  insert into member_secrets (member_id, sync_token, rejoin_code)
+    values (
+      mid,
+      replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
+      upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))
+    )
+    on conflict (member_id) do nothing;
+  return query select s.sync_token, s.rejoin_code, s.last_sync_at from member_secrets s where s.member_id = mid;
+end $$;
+
+-- Called by the iPhone Shortcut (no sign-in; the private sync code proves who it is).
+create or replace function public.sync_steps(p_token text, p_amount numeric, p_date date default null)
+returns text language plpgsql security definer set search_path = public as $$
+declare s member_secrets; m members; g groups; d date; amt numeric;
+begin
+  select * into s from member_secrets where sync_token = trim(coalesce(p_token, ''));
+  if s.member_id is null then raise exception 'ODO: sync code not recognized. Copy it again from ODO Settings.'; end if;
+  select * into m from members where id = s.member_id;
+  select * into g from groups where id = m.group_id;
+  if g.mode <> 'steps' then raise exception 'ODO: step sync only works in step races for now.'; end if;
+  d := coalesce(p_date, current_date);
+  if d not between current_date - 2 and current_date + 1 then raise exception 'ODO: that date is out of range.'; end if;
+  amt := least(round(coalesce(p_amount, 0)), 150000);
+  update member_secrets set last_sync_at = now() where member_id = m.id;
+  if amt <= 0 then return 'ODO: no steps yet today.'; end if;
+  perform set_config('odo.syncing', 'on', true);
+  insert into logs (group_id, member_id, date, amount, source, updated_at)
+    values (m.group_id, m.id, d, amt, 'sync', now())
+    on conflict (member_id, date) do update
+      set amount = excluded.amount, source = 'sync', updated_at = now()
+      where logs.amount is distinct from excluded.amount or logs.source <> 'sync';
+  perform set_config('odo.syncing', 'off', true);
+  return format('ODO: %s steps synced for %s.', to_char(amt, 'FM999,999,999'), m.name);
+end $$;
+
+-- Bring your racer back on a new phone / browser with your rejoin code.
+create or replace function public.rejoin(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare s member_secrets; m members;
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  select * into s from member_secrets
+    where rejoin_code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if s.member_id is null then raise exception 'That rejoin code doesn''t match anyone.'; end if;
+  select * into m from members where id = s.member_id;
+  if m.user_id = auth.uid() then return m.group_id; end if;
+  -- An accidental duplicate racer on this phone (no steps yet) is removed to make room.
+  delete from members x where x.group_id = m.group_id and x.user_id = auth.uid()
+    and not exists (select 1 from logs l where l.member_id = x.id);
+  if exists (select 1 from members where group_id = m.group_id and user_id = auth.uid()) then
+    raise exception 'This phone is already racing as someone else in this race.';
+  end if;
+  update members set user_id = auth.uid() where id = m.id;
+  return m.group_id;
+end $$;
+
+revoke all on function public.my_secrets(uuid) from public, anon;
+revoke all on function public.sync_steps(text, numeric, date) from public;
+revoke all on function public.rejoin(text) from public, anon;
+grant execute on function public.my_secrets(uuid) to authenticated;
+grant execute on function public.sync_steps(text, numeric, date) to anon, authenticated;
+grant execute on function public.rejoin(text) to authenticated;

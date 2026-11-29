@@ -199,6 +199,9 @@
   const logsOf = (pid) => S.logs.filter((l) => l.playerId === pid && inChallenge(l));
   const amountOn = (pid, date) => S.logs.find((l) => l.playerId === pid && l.date === date)?.amount || 0;
   const loggedToday = (pid) => S.logs.some((l) => l.playerId === pid && l.date === today());
+  // ✓ = every day logged this week came straight from the phone's Health app.
+  const SYNC_MARK = ' <span class="chk" title="Synced from the phone">✓</span>';
+  const fullySynced = (pid) => { const ls = logsOf(pid); return ls.length > 0 && ls.every((l) => l.synced); };
 
   function totals() {
     const t = Object.fromEntries(S.players.map((p) => [p.id, 0]));
@@ -243,7 +246,9 @@
     const big = isMiles() ? 8 : 12000;
     const small = isMiles() ? 2 : 2500;
     const kind = l.amount >= big ? 'big' : l.amount < small ? 'small' : 'mid';
-    return headline(kind, l.id, { name: nameOf(l.playerId), amount: fmt(l.amount) });
+    // News is written in third person, so it uses the real name even for you ("Sam logs…", not "You logs…").
+    const name = player(l.playerId)?.name ?? 'Someone';
+    return headline(kind, l.id, { name, amount: fmt(l.amount) }) + (l.synced ? SYNC_MARK : '');
   }
   function timeAgo(ts) {
     const m = Math.round((Date.now() - ts) / 60000);
@@ -376,7 +381,7 @@
         <div class="lane-head">
           <span class="rank">${i + 1}</span>
           <span class="who"><span class="pname">${esc(p.name)}</span>${tags}${p.nick ? `<span class="nick">“${esc(p.nick)}”</span>` : ''}</span>
-          <span class="ptotal">${fmtNum(p.total)}</span>
+          <span class="ptotal">${fmtNum(p.total)}${fullySynced(p.id) ? SYNC_MARK : ''}</span>
           ${isMe ? '' : `<button class="honk" data-honk="${esc(p.id)}" aria-label="Honk at ${esc(p.name)}">📯</button>`}
         </div>
         ${laneHtml(p, o, lastPct[p.id] ?? 3, spd)}
@@ -408,7 +413,7 @@
   }
   const fmtTime = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
 
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   let installPrompt = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (S) renderBanners(); });
@@ -565,7 +570,7 @@
       sb.from('groups').select('id,name,mode,invite_code').eq('id', gid).single().then(must),
       sb.rpc('ensure_challenge', { p_group: gid, p_today: today() }).then(must),
       sb.from('members').select('*').eq('group_id', gid).order('joined_at').then(must),
-      sb.from('logs').select('id,member_id,date,amount,updated_at').eq('group_id', gid).gte('date', ymd(daysAgo(60))).then(must),
+      sb.from('logs').select('id,member_id,date,amount,updated_at,source').eq('group_id', gid).gte('date', ymd(daysAgo(60))).then(must),
       sb.from('events').select('*').eq('group_id', gid).order('created_at', { ascending: false }).limit(300).then(must),
       sb.from('roast_lines').select('*').eq('group_id', gid).then(must),
     ]);
@@ -577,7 +582,7 @@
       challenge: { name: g.name, mode: g.mode, start: ch.start_date, end: ch.end_date, invite: g.invite_code },
       me: mine.id,
       players: mems.map((m) => ({ ...PROFILE_DEFAULTS, ...m, id: m.id })),
-      logs: logs.map((l) => ({ id: l.id, playerId: l.member_id, date: l.date, amount: Number(l.amount), ts: ts(l.updated_at) })),
+      logs: logs.map((l) => ({ id: l.id, playerId: l.member_id, date: l.date, amount: Number(l.amount), ts: ts(l.updated_at), synced: l.source === 'sync' })),
       honks: events.filter((e) => e.type === 'honk').map((e) => ({ id: e.id, from: e.from_member, to: e.to_member, ts: ts(e.created_at) })),
       roasts: events.filter((e) => e.type === 'roast').map((e) => ({ id: e.id, from: e.from_member, to: e.to_member, text: e.text || '', ts: ts(e.created_at) })),
       passes: events.filter((e) => e.type === 'pass').map((e) => ({ id: e.id, by: e.from_member, passed: e.to_member, ts: ts(e.created_at) })),
@@ -663,7 +668,9 @@
     const date = ymd(daysAgo(logDay));
     const existing = S.logs.find((l) => l.playerId === S.me && l.date === date);
     $('#logTitle').textContent = `Log your ${unit()}`;
-    $('#logUnit').textContent = existing ? `${unit()} · currently ${fmtNum(existing.amount)} (this replaces it)` : unit();
+    $('#logUnit').textContent = !existing ? unit()
+      : existing.synced ? `${unit()} · ${fmtNum(existing.amount)} synced from your phone ✓ (typing a number replaces it)`
+        : `${unit()} · currently ${fmtNum(existing.amount)} (this replaces it)`;
     $('#logInput').value = existing ? existing.amount : '';
     $('#logInput').step = isMiles() ? '0.1' : '1';
     document.querySelectorAll('#daySeg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.day) === logDay));
@@ -680,12 +687,15 @@
     const honksIn = S.honks.filter((h) => h.to === pid).length;
     const roastsOut = S.roasts.filter((r) => r.from === pid).length;
     const isMe = pid === S.me;
+    const week = logsOf(pid);
+    const syncedDays = week.filter((l) => l.synced).length;
     $('#playerSheet').innerHTML = `
       <div class="card-hero">
         ${laneHtml(p, { ...o, parked: false, tarp: false }, 50, 0.45)}
         <div class="card-name">${esc(p.name)}${p.plate ? ` <span class="plate">${esc(p.plate)}</span>` : ''}</div>
         ${p.nick ? `<div class="nick big-nick">“${esc(p.nick)}”</div>` : ''}
         <div class="muted small">${ordinal(i + 1)} place · ${o.parked ? (o.tarp ? '🕸️ under a tarp' : '💤 parked today') : '🟢 on the road today'}</div>
+        ${syncedDays ? `<div class="muted small"><span class="chk">✓</span> ${syncedDays} of ${week.length} day${week.length === 1 ? '' : 's'} synced from the phone</div>` : ''}
       </div>
       <div class="stats">
         <div><b>${fmtNum(p.total)}</b><span>this week</span></div>
@@ -740,6 +750,12 @@
   function renderSettings() {
     if (ONLINE) {
       $('#inviteCode').textContent = S.challenge.invite || '';
+      $('#rejoinCode').textContent = fmtRejoin(SECRETS?.rejoin_code);
+      $('#syncStatus').innerHTML = isMiles()
+        ? 'Automatic sync works in step races for now. In a miles race, log your runs by hand.'
+        : SECRETS?.last_sync_at
+          ? `<span class="chk">✓</span> Connected. Last sync from your phone: ${esc(timeAgo(Date.parse(SECRETS.last_sync_at)))}.`
+          : 'Not connected yet. On iPhone, a free Apple Shortcut can send your steps to ODO automatically.';
       $('#racerList').innerHTML = S.players.map((p) =>
         `<li><span>${esc(p.vehicle)} <b>${esc(p.name)}</b>${p.id === S.me ? ' <span class="tag you">YOU</span>' : ''}</span></li>`).join('');
     } else {
@@ -773,7 +789,7 @@
 
     const before = standings().map((p) => p.id);
     const existing = S.logs.find((l) => l.playerId === S.me && l.date === date);
-    if (existing) { existing.amount = amt; existing.ts = Date.now(); existing.id = uid(); } else S.logs.push({ id: uid(), playerId: S.me, date, amount: amt, ts: Date.now() });
+    if (existing) { existing.amount = amt; existing.ts = Date.now(); existing.id = uid(); existing.synced = false; } else S.logs.push({ id: uid(), playerId: S.me, date, amount: amt, ts: Date.now() });
     const after = standings().map((p) => p.id);
     const passed = before.slice(after.indexOf(S.me), before.indexOf(S.me)).filter((id) => id !== S.me);
     passed.forEach((id) => S.passes.push({ id: uid(), by: S.me, passed: id, ts: Date.now() + 1 }));
@@ -832,9 +848,10 @@
     } catch (e) { if (e.name === 'AbortError') return; }
     copy(url);
   }
-  async function copy(text) {
-    try { await navigator.clipboard.writeText(text); toast('📋 Invite link copied. Paste it in the family chat!'); } catch (e) { prompt('Copy this invite link:', text); }
+  async function copyText(text, msg, label = 'Copy this:') {
+    try { await navigator.clipboard.writeText(text); toast(msg); } catch (e) { prompt(label, text); }
   }
+  const copy = (url) => copyText(url, '📋 Invite link copied. Paste it in the family chat!', 'Copy this invite link:');
 
   // ---------- reminders ----------
   function checkReminder() {
@@ -881,7 +898,9 @@
     document.body.classList.remove('loading');
     document.body.classList.add('onboarding');
     $('#onboard').hidden = false;
-    ['obStart', 'obJoin', 'obCode'].forEach((id) => { $('#' + id).hidden = id !== panel; });
+    $('#setup').hidden = true;
+    ['obWelcome', 'obHome', 'obRejoin', 'obStart', 'obJoin', 'obCode'].forEach((id) => { $('#' + id).hidden = id !== panel; });
+    window.scrollTo(0, 0);
     document.querySelectorAll('.ob-rides').forEach((g) => {
       g.innerHTML = VEHICLES.slice(0, 12).map((v) => `<button type="button" data-obride="${v}" class="${v === obVehicle ? 'on' : ''}" aria-label="Ride ${v}">${v}</button>`).join('');
     });
@@ -906,11 +925,118 @@
   function clearJoinParam() {
     if (location.search.includes('join=')) history.replaceState(null, '', location.pathname);
   }
+  // iPhone + Safari + not in a race yet: send them to the home screen first, carrying the invite code by hand.
+  let pendingJoin = '';
+  function showHomeGate(code) {
+    pendingJoin = code || '';
+    $('#obHomeCode').hidden = !pendingJoin;
+    $('#obHomeCodeVal').textContent = pendingJoin;
+    showOnboard('obHome');
+  }
+
+  // ---------- first-run setup + quick tour ----------
+  let SECRETS = null; // { sync_token, rejoin_code, last_sync_at } for me in this race
+  async function loadSecrets() {
+    if (!ONLINE || !GID) return null;
+    try { SECRETS = must(await sb.rpc('my_secrets', { p_group: GID }))?.[0] || null; } catch (e) { console.error(e); }
+    return SECRETS;
+  }
+  const fmtRejoin = (c) => (c ? `${c.slice(0, 5)}-${c.slice(5)}` : '…');
+  const TOUR = ['log', 'honk', 'garage', 'week'];
+  const firstRunSteps = () => [ONLINE && !isMiles() && 'sync', ONLINE && SECRETS && 'rejoin', ...TOUR].filter(Boolean);
+
+  let setupSteps = [];
+  let setupAt = 0;
+  let setupDoneMsg = '';
+  function openSetup(keys, doneMsg = '') {
+    setupSteps = keys;
+    setupAt = 0;
+    setupDoneMsg = doneMsg;
+    closeSheets();
+    document.body.classList.remove('loading');
+    document.body.classList.add('onboarding');
+    $('#onboard').hidden = true;
+    $('#setup').hidden = false;
+    renderSetup();
+  }
+  function closeSetup() {
+    $('#setup').hidden = true;
+    document.body.classList.remove('onboarding');
+    if (GID) saveJSON(`odo-setup-${GID}`, true);
+    render();
+    if (setupDoneMsg) { burst(['🏁', '🎉', '🚗', '✨']); toast(setupDoneMsg); }
+  }
+  const tourCard = (emoji, title, body) => `<div class="setup-emoji">${emoji}</div><h3>${title}</h3><p class="muted">${body}</p>`;
+  function setupCard(key) {
+    const u = S ? unit() : 'steps';
+    switch (key) {
+      case 'sync': {
+        if (!isIOS) {
+          return tourCard('📲', /android/i.test(navigator.userAgent) ? 'Logging on Android' : 'Logging your steps',
+            `Automatic step sync works on iPhone for now. On other phones, check your step count in Google Fit, Samsung Health or your watch app, then tap <b>＋ Log my ${u}</b> once a day. ODO reminds you in the evening if you forget.`);
+        }
+        const url = CFG.shortcutUrl;
+        const ok = SECRETS?.last_sync_at
+          ? `<div class="sync-ok">✅ Synced ${esc(timeAgo(Date.parse(SECRETS.last_sync_at)))}. You're all set!</div>` : '';
+        return `<div class="setup-emoji">📲</div><h3>Let your iPhone log your steps</h3>
+          <p class="muted">Your iPhone already counts your steps. A free Apple Shortcut sends them to ODO by itself, so you never have to type them. Synced days get a <span class="chk">✓</span>.</p>
+          ${ok}
+          <ol class="steps">
+            <li><b>Copy your sync code.</b> It's private: it proves the steps are yours.
+              <button type="button" class="ghost slim" data-setup="copysync">📋 Copy my sync code</button></li>
+            <li><b>Add the ODO Sync shortcut.</b> ${url
+              ? `Tap <b>Add Shortcut</b>, and paste your code when it asks.<a class="ghost slim btnlink" href="${esc(url)}" target="_blank" rel="noopener">⬇️ Get the shortcut</a>`
+              : '<span class="muted">The shortcut link isn\'t ready yet. You can finish this later from ⚙️ Settings → Step sync.</span>'}</li>
+            <li><b>Run it once.</b> Open the <b>Shortcuts</b> app, tap <b>ODO Sync</b>, and tap <b>Allow</b> so it can read your steps. Then come back here; you should see ✅ above.</li>
+            <li><b>Make it automatic.</b> In Shortcuts, tap <b>Automation</b> → <b>+</b> → <b>Time of Day</b>. Pick <b>11:45 PM</b>, <b>Daily</b>, and <b>Run Immediately</b>, then choose <b>ODO Sync</b>. Add two more at <b>12 PM</b> and <b>6 PM</b> so the race moves during the day.</li>
+          </ol>`;
+      }
+      case 'rejoin':
+        return `<div class="setup-emoji">🔑</div><h3>Save your rejoin code</h3>
+          <p class="muted">New phone? Cleared your browser? This code brings your racer back with all your ${u}.</p>
+          <div class="code-box"><b>${esc(fmtRejoin(SECRETS?.rejoin_code))}</b>
+            <button type="button" class="ghost slim" data-setup="copyrejoin">📋 Copy code</button></div>
+          <p class="muted small">Screenshot it or save it in Notes. It's always in ⚙️ Settings too. Don't share it: it's your key.</p>`;
+      case 'log':
+        return tourCard('🏁', 'Log your day',
+          `Tap <b>＋ Log my ${u}</b> at the bottom (or let your phone sync). Your car moves up the road, and the more you did today, the faster your road scrolls.`);
+      case 'honk':
+        return tourCard('📯', 'Honk and roast',
+          'Tap 📯 next to anyone to honk at them. Their phone plays your horn. Tap 🎤 at the top to roast someone, and add your own headlines in ⚙️ Settings → Roast book.');
+      case 'garage':
+        return tourCard('🔧', 'Make it yours',
+          'Tap your own car, then <b>Customize my ride</b>. Pick a ride, paint job, roof topper, exhaust trail, license plate, nickname and horn.');
+      default:
+        return tourCard('🍋', 'One week, one winner',
+          'Each race runs 7 days, then a new one starts by itself. The leader gets flames and a crown. Last place gets the Lemon. Don\'t be the Lemon.');
+    }
+  }
+  function renderSetup() {
+    const last = setupAt === setupSteps.length - 1;
+    const dots = setupSteps.length > 1
+      ? `<div class="dots">${setupSteps.map((_, i) => `<span class="${i === setupAt ? 'on' : ''}"></span>`).join('')}</div>` : '';
+    $('#setupPanel').innerHTML = `${setupCard(setupSteps[setupAt])}${dots}
+      <button type="button" class="primary" data-setup="${last ? 'done' : 'next'}">${last ? (setupSteps.length > 1 ? 'Let\'s race 🏁' : 'Done') : 'Next'}</button>
+      <div class="setup-nav">
+        ${setupAt > 0 ? '<button type="button" class="linkish" data-setup="back">Back</button>' : '<span></span>'}
+        ${last ? '' : '<button type="button" class="linkish" data-setup="done">Skip the rest</button>'}
+      </div>`;
+    window.scrollTo(0, 0);
+  }
+  // Coming back from the Shortcuts app: check whether the first sync landed.
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || $('#setup').hidden || setupSteps[setupAt] !== 'sync') return;
+    await loadSecrets();
+    renderSetup();
+  });
+
   async function enterGroup(gid) {
     GID = gid;
     try { localStorage.setItem(GROUP_KEY, gid); } catch (e) { /* ignore */ }
     knownEvents = null;
+    SECRETS = null;
     await refresh();
+    await loadSecrets();
     // anything sent to me before this device ever looked counts as unseen; that's fine
     $('#onboard').hidden = true;
     document.body.classList.remove('onboarding', 'loading');
@@ -930,7 +1056,17 @@
     }
     const d = btn.dataset;
     if ('close' in d) return closeSheets();
-    if (d.ob) return showOnboard({ start: 'obStart', code: 'obCode' }[d.ob]);
+    if (d.ob) return showOnboard({ start: 'obStart', code: 'obCode', welcome: 'obWelcome', rejoin: 'obRejoin' }[d.ob]);
+    if (d.setup) {
+      if (d.setup === 'next') { setupAt++; return renderSetup(); }
+      if (d.setup === 'back') { setupAt--; return renderSetup(); }
+      if (d.setup === 'done') return closeSetup();
+      if (!SECRETS) await loadSecrets();
+      if (!SECRETS) return toast('⚠️ Couldn\'t load your codes. Check your connection.');
+      if (d.setup === 'copysync') return copyText(SECRETS.sync_token, '📋 Sync code copied. Paste it when the shortcut asks.', 'Copy your sync code:');
+      if (d.setup === 'copyrejoin') return copyText(fmtRejoin(SECRETS.rejoin_code), '📋 Rejoin code copied. Keep it somewhere safe.', 'Copy your rejoin code:');
+      return;
+    }
     if (d.obride) {
       obVehicle = d.obride;
       document.querySelectorAll('[data-obride]').forEach((b) => b.classList.toggle('on', b.dataset.obride === obVehicle));
@@ -946,7 +1082,15 @@
     }
     switch (btn.id) {
       case 'logBtn': return openLog();
-      case 'settingsBtn': renderSettings(); return openSheet('#settingsSheet');
+      case 'settingsBtn':
+        renderSettings();
+        openSheet('#settingsSheet');
+        if (ONLINE) loadSecrets().then(() => { if (!$('#settingsSheet').hidden) renderSettings(); });
+        return;
+      case 'syncHelp': return openSetup(['sync']);
+      case 'showTour': return openSetup(TOUR);
+      case 'copyHomeCode': return copyText(pendingJoin, '📋 Invite code copied', 'Copy your invite code:');
+      case 'skipHome': return pendingJoin ? showJoin(pendingJoin) : showOnboard('obWelcome');
       case 'roastBtn': return openRoast();
       case 'openGarage': case 'cardGarage': return openGarage();
       case 'moreIdeas': return renderIdeas();
@@ -1053,8 +1197,7 @@
         p_today: today(),
       }));
       await enterGroup(gid);
-      burst(['🏁', '🎉', '🚗', '✨']);
-      toast('🏁 Race started! Now invite the family from ⚙️ Settings.');
+      openSetup(firstRunSteps(), '🏁 Race started! Now invite the family from ⚙️ Settings.');
     } catch (err) { toast(`⚠️ ${friendlyError(err)}`); } finally { if (btn) btn.disabled = false; }
   });
   $('#obJoin').addEventListener('submit', async (e) => {
@@ -1065,10 +1208,23 @@
       const gid = must(await sb.rpc('join_group', { p_code: obCode, p_name: $('#obName2').value.trim().slice(0, 20), p_vehicle: obVehicle }));
       clearJoinParam();
       await enterGroup(gid);
-      burst(['🏁', '🎉', '🚗', '✨']);
-      toast('🏁 You\'re in! Log your first day to get on the board.');
+      openSetup(firstRunSteps(), '🏁 You\'re in! Log your first day to get on the board.');
     } catch (err) { toast(`⚠️ ${friendlyError(err)}`); } finally { if (btn) btn.disabled = false; }
   });
+  $('#obRejoin').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.submitter;
+    if (btn) btn.disabled = true;
+    try {
+      const gid = must(await sb.rpc('rejoin', { p_code: $('#obRejoinInput').value }));
+      clearJoinParam();
+      saveJSON(`odo-setup-${gid}`, true);
+      await enterGroup(gid);
+      burst(['👋', '🎉', '🚗', '✨']);
+      toast(`👋 Welcome back, ${me()?.name || 'racer'}!`);
+    } catch (err) { toast(`⚠️ ${friendlyError(err)}`); } finally { if (btn) btn.disabled = false; }
+  });
+  $('#obRejoinInput').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''); });
   $('#obCode').addEventListener('submit', (e) => {
     e.preventDefault();
     const code = $('#obCodeInput').value.trim().toUpperCase();
@@ -1109,10 +1265,11 @@
         session = r.data.session;
       }
       UID = session.user.id;
-      const joinCode = new URLSearchParams(location.search).get('join');
-      if (joinCode) return showJoin(joinCode.trim().toUpperCase());
+      const joinCode = (new URLSearchParams(location.search).get('join') || '').trim().toUpperCase();
       const mine = must(await sb.from('members').select('group_id').eq('user_id', UID));
-      if (!mine.length) return showOnboard('obStart');
+      if (!mine.length && isIOS && !isStandalone) return showHomeGate(joinCode);
+      if (joinCode) return showJoin(joinCode);
+      if (!mine.length) return showOnboard('obWelcome');
       const saved = localStorage.getItem(GROUP_KEY);
       const gid = mine.some((m) => m.group_id === saved) ? saved : mine[0].group_id;
       await enterGroup(gid);

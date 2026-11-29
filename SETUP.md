@@ -42,3 +42,8 @@ ODO's code lives on GitHub (`joey-augustin/ODO_App`), so Netlify can publish str
 - iPhone: open the link in **Safari**, then Share ⬆️ → **Add to Home Screen** so it works like an app.
 - Supabase pauses free projects after **7 days with zero activity**. A family logging daily keeps it awake. If it ever pauses, log in to Supabase and click **Restore**.
 - Races run one week. When a week ends, the next one starts automatically the first time anyone opens ODO.
+
+## Part 3: Automatic steps on iPhone (optional, recommended)
+
+See **SHORTCUT.md**. You build the "ODO Sync" Apple Shortcut once, share its iCloud link with Claude, and ODO's setup screen hands it to everyone else.
+If you ever re-run `supabase/setup.sql` and the SQL Editor complains with a "sql parser error", paste it again into a brand-new query; the full file is safe to run more than once.

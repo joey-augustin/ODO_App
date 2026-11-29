@@ -1,6 +1,6 @@
 // Network-first service worker: always tries fresh files, falls back to cache offline.
 // Only same-origin app files are handled; database calls go straight to the network.
-const CACHE = 'odo-v5';
+const CACHE = 'odo-v6';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png'];
 
 self.addEventListener('install', (e) => {

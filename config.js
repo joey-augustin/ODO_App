@@ -6,4 +6,6 @@
 window.ODO_CONFIG = {
   supabaseUrl: 'https://vhclvyctppdmkntrupso.supabase.co',
   supabaseAnonKey: 'sb_publishable_KAaiQOsOaMcyfEmi7gXnNQ_znZesoWZ',
+  // iCloud link to the shared "ODO Sync" Apple Shortcut (see SHORTCUT.md). Blank until it's made.
+  shortcutUrl: '',
 };
