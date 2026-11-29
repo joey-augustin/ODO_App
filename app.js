@@ -262,8 +262,8 @@
         items.push({
           pinned: true, ts: Infinity,
           html: since === Infinity
-            ? `🕸️ <b>${esc(nameOf(p.id))}</b> has not left the garage. At all.`
-            : headline('parked', p.id + since, { name: nameOf(p.id), days: since }),
+            ? (p.id === S.me ? `🕸️ <b>You</b> haven't left the garage. At all.` : `🕸️ <b>${esc(p.name)}</b> has not left the garage. At all.`)
+            : headline('parked', p.id + since, { name: p.name, days: since }),
         });
       }
     }

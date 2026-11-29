@@ -93,6 +93,13 @@ alter table public.roast_lines enable row level security;
 -- Signed-out visitors get nothing.
 revoke all on public.groups, public.members, public.challenges, public.logs, public.events, public.roast_lines from anon;
 
+-- Signed-in racers (including anonymous ones) get only what the app needs; the policies below narrow it further.
+grant usage on schema public to authenticated;
+grant select on public.groups, public.members, public.challenges, public.logs, public.events, public.roast_lines to authenticated;
+grant insert, update, delete on public.logs to authenticated;
+grant insert on public.events to authenticated;
+grant insert, delete on public.roast_lines to authenticated;
+
 drop policy if exists "members read group" on public.groups;
 create policy "members read group" on public.groups
   for select to authenticated using (public.is_member(id));

@@ -24,13 +24,17 @@ Two free accounts, about 15 minutes. You do the sign-ups; Claude wires up the re
 
 ## Part 2: The website (Netlify)
 
-1. Go to **https://app.netlify.com/drop** and sign up (free).
-2. Drag the whole `C:\odo_app` folder onto the page.
-3. Netlify gives you a web address like `https://silly-name-123.netlify.app`.
-   You can rename it under **Site configuration → Change site name** (e.g. `odo-family.netlify.app`).
-4. Open that address on your phone, start your race, then **⚙️ Settings → 📨 Send invite** to text the family.
+ODO's code lives on GitHub (`joey-augustin/ODO_App`), so Netlify can publish straight from it.
 
-**Updating later:** when Claude changes the app, open your site in Netlify → **Deploys** → drag the folder onto the drop zone again.
+1. Go to **https://app.netlify.com** and sign up with **GitHub** (free).
+2. Click **Add new site** (or **Add new project**) → **Import an existing project** → **GitHub**.
+   Allow Netlify to see the `ODO_App` repository when GitHub asks, then pick it.
+3. Settings: branch `main`, **build command empty**, **publish directory** left blank or `.`. Click **Deploy**.
+4. Netlify gives you a web address like `https://silly-name-123.netlify.app`.
+   Rename it under **Site configuration → Change site name** (e.g. `odo-family.netlify.app`).
+5. Open that address on your phone, start your race, then **⚙️ Settings → 📨 Send invite** to text the family.
+
+**Updating later:** nothing to do. Every time Claude pushes a change to GitHub, Netlify republishes the site within a minute.
 
 ## Good to know
 
